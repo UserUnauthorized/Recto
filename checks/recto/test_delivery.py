@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from lxml import etree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +52,11 @@ class DeliveryTests(unittest.TestCase):
                         ['pdftohtml', '-xml', '-stdout', str(out / 'document.pdf')]))
                     pages = pdf_xml.findall('page')
                     self.assertGreater(len(pages), 2)
+                    if style == 'reference':
+                        for number, page in enumerate(pages, 1):
+                            footer = [line for line in page.findall('text')
+                                      if int(line.get('top')) > 0.94 * int(page.get('height'))]
+                            self.assertEqual([''.join(line.itertext()).strip() for line in footer], [str(number)])
                     links = pdf_xml.findall('.//a')
                     self.assertTrue(any(a.get('href') == 'https://pandoc.org/MANUAL.html' for a in links))
                     citations = [a for a in links if 'S1' in ''.join(a.itertext())]
@@ -295,6 +302,61 @@ $$\begin{pmatrix}1&0\\0&1\end{pmatrix},\quad\lim_{x\to0}\frac{\sin x}{x}=1$$
                     )
                     self.assertEqual(len(preserved), 1)
                     self.assertEqual(preserved[0].xpath('./m:t/@xml:space', namespaces=math_ns), ['preserve'])
+
+    def test_word_reference_layout_and_subtitle_overrides(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'layout.md'
+            source.write_text(
+                '---\ntitle: "版式验收标题"\nsubtitle: "Word 层级与页面设置"\n---\n\n'
+                '# 一级标题\n\n正文。\n\n## 二级标题\n\n正文。\n\n'
+                '### 三级标题\n\n正文。\n\n#### 四级标题\n\n正文 $x^2+y^2=z^2$。\n\n'
+                '$$x^2+y^2=z^2$$\n'
+            )
+            out = source.parent / 'delivery'
+            subprocess.run(
+                [sys.executable, str(EXPORT), str(source), '--style', 'reference',
+                 '--formats', 'docx', '--bundled-fonts', '--output', str(out)],
+                check=True, capture_output=True, text=True, timeout=120,
+            )
+            doc = Document(out / 'document.docx')
+            section = doc.sections[0]
+            self.assertEqual([round(section.top_margin.mm, 1), round(section.bottom_margin.mm, 1),
+                              round(section.left_margin.mm, 1), round(section.right_margin.mm, 1),
+                              round(section.footer_distance.mm, 1)], [20, 20, 18, 18, 10])
+            self.assertEqual(section.footer.paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.CENTER)
+            self.assertFalse(section.different_first_page_header_footer)
+            self.assertFalse(doc.settings.odd_and_even_pages_header_footer)
+            self.assertIn(' PAGE ', [node.text for node in section.footer._element.xpath('.//w:instrText')])
+            self.assertFalse(section._sectPr.xpath('./w:pgNumType[@w:start]'))
+            expected = {'Normal': (12, False, 0, 8, WD_ALIGN_PARAGRAPH.LEFT),
+                        'Title': (22, False, 0, 0, WD_ALIGN_PARAGRAPH.CENTER),
+                        'Subtitle': (14, False, 0, 8, WD_ALIGN_PARAGRAPH.CENTER),
+                        'Heading 1': (16.5, True, 15, 8, WD_ALIGN_PARAGRAPH.LEFT),
+                        'Heading 2': (13.5, True, 12, 5, WD_ALIGN_PARAGRAPH.LEFT),
+                        'Heading 3': (12, True, 8, 4, WD_ALIGN_PARAGRAPH.LEFT),
+                        'Heading 4': (12, True, 8, 4, WD_ALIGN_PARAGRAPH.LEFT)}
+            display = [p for p in doc.paragraphs if p._p.xpath('.//m:oMathPara')]
+            self.assertEqual([(p.paragraph_format.space_before.pt, p.paragraph_format.space_after.pt,
+                               p.paragraph_format.alignment) for p in display], [(8, 8, WD_ALIGN_PARAGRAPH.CENTER)])
+            for name, expected_style in expected.items():
+                with self.subTest(style=name):
+                    style = doc.styles[name]
+                    actual = (style.font.size.pt, style.font.bold,
+                              style.paragraph_format.space_before.pt, style.paragraph_format.space_after.pt,
+                              style.paragraph_format.alignment, style.paragraph_format.line_spacing_rule,
+                              style.paragraph_format.line_spacing.pt)
+                    self.assertEqual(actual, (*expected_style, WD_LINE_SPACING.AT_LEAST, 18))
+            headings = [p for p in doc.paragraphs
+                        if p.style.name in ('Title', 'Subtitle') or p.style.name.startswith('Heading')]
+            self.assertEqual(len(headings), 6)
+            for paragraph in headings:
+                self.assertTrue(paragraph.style.paragraph_format.keep_with_next, paragraph.style.name)
+                self.assertFalse(paragraph._p.xpath('./w:pPr/*[not(self::w:pStyle)]'
+                                                    ' | ./w:r/w:rPr/*[not(self::w:rFonts)]'))
+            self.assertFalse(doc.styles.element.xpath(
+                './w:style[@w:styleId="Title" or @w:styleId="Subtitle"]/w:pPr/w:pBdr'
+                ' | ./w:style[@w:styleId="Subtitle"]/w:pPr/w:numPr'))
+            self.assertFalse(doc.element.xpath('.//w:pBdr'))
 
     def test_bad_math_and_oversize_appendix_do_not_replace_previous_pdf(self):
         cases = [
