@@ -26,6 +26,9 @@
 
 % ===== BEGIN Recto handout layout =====
 \usepackage[a4paper,top=20mm,bottom=20mm,left=18mm,right=18mm]{geometry}
+\setlength{\maxdepth}{0pt}
+\addtolength{\topmargin}{2bp}
+\addtolength{\textheight}{-4bp}
 \usepackage{amsmath,amssymb,graphicx,booktabs,longtable}
 \usepackage{titlesec}
 \usepackage{eso-pic}

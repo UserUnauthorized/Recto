@@ -42,6 +42,38 @@ class TemplateTests(unittest.TestCase):
             pages = [page.strip() for page in text.split("\f") if page.strip()]
             self.assertEqual([page.splitlines()[-1].strip() for page in pages], ["1", "2"])
 
+    def test_reference_counts_last_line_depth_inside_the_bottom_margin(self):
+        # The second box's baseline fits on page one. Its visible descender does not.
+        body = r"""
+\offinterlineskip
+\topskip=0pt
+\hbox{\vrule width 10pt height 4pt depth 0pt\smash{\tiny Start}}
+\vskip\dimexpr\textheight-14pt\relax
+\penalty0
+\hbox{\vrule width 10pt height 10pt depth 5pt\smash{\tiny End}}
+\penalty0
+\end{document}
+"""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'source.md'
+            source.write_text('Body')
+            out = root / 'out'
+            subprocess.run([sys.executable, str(EXPORT), str(source), '--style', 'reference',
+                            '--formats', 'tex', '--bundled-fonts', '--output', str(out)],
+                           check=True, capture_output=True, timeout=60)
+            tex = (out / 'latex/document.tex').read_text()
+            preamble, begin, _ = tex.partition(r'\begin{document}')
+            self.assertTrue(begin)
+            (out / 'sample.tex').write_text(preamble + begin + body)
+            compile_pdf = subprocess.run(['lualatex', '-no-shell-escape', '-interaction=nonstopmode',
+                                          '-halt-on-error', 'sample.tex'], cwd=out,
+                                         capture_output=True, text=True, timeout=60)
+            self.assertEqual(compile_pdf.returncode, 0, compile_pdf.stdout[-2500:])
+            text = subprocess.check_output(['pdftotext', '-layout', 'sample.pdf', '-'], cwd=out, text=True)
+            self.assertEqual([page.split() for page in text.split('\f') if page.strip()],
+                             [['Start', '1'], ['End', '2']])
+
     def test_user_templates_cannot_override_official_styles(self):
         overrides = '\\geometry{left=50mm,right=50mm}\n\\setmathfont{Latin Modern Math}\n'
         with tempfile.TemporaryDirectory() as temporary:
