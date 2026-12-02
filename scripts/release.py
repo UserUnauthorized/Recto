@@ -53,6 +53,18 @@ def preflight(repo, tag, commit):
                 continue
             if existing > wanted:
                 raise ValueError(f"A newer stable release already exists: {item['tag_name']}")
+    if current is None:
+        # A freshly uploaded draft can already be addressable by ID while absent from the REST list.
+        owner, name = repo.split('/', 1)
+        query = ('query($owner:String!,$name:String!,$tag:String!){repository(owner:$owner,name:$name)'
+                 '{release(tagName:$tag){databaseId}}}')
+        result = json.loads(run('gh', 'api', 'graphql', '-f', 'query=' + query,
+                                '-f', 'owner=' + owner, '-f', 'name=' + name, '-f', 'tag=' + tag))
+        match = result['data']['repository']['release']
+        if match is not None:
+            current = api(f"repos/{repo}/releases/{match['databaseId']}")
+            if current['tag_name'] != tag:
+                raise ValueError('Release ID does not match the requested tag')
     if current and current['prerelease']:
         raise ValueError('An existing prerelease cannot be repurposed as a stable release')
     return current
@@ -168,7 +180,7 @@ def publish(repo, tag, commit, directory):
         # Only incomplete drafts may be replaced when a failed upload is rerun.
         run('gh', 'release', 'upload', tag, *(str(directory / name) for name in names),
             '--repo', repo, '--clobber')
-    # The by-tag endpoint excludes drafts; preflight's release list includes them.
+    # Re-read the release and its assets after the upload.
     release = preflight(repo, tag, commit)
     if release is None:
         raise ValueError('Release is not visible after uploading its assets')

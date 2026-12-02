@@ -203,19 +203,25 @@ class ReleaseContractTests(unittest.TestCase):
         with self.temporary_directory() as temporary:
             directory = self.write_bundle(Path(temporary) / "dist")
             draft = self.published_release(directory) | {"draft": True, "target_commitish": "main"}
-            cases = [("new release", None), ("existing draft", draft)]
+            cases = [("new release", None), ("existing draft", draft), ("unlisted draft", draft)]
             for name, existing in cases:
                 with self.subTest(name):
                     commands = []
-                    responses = self.responses(draft, existing)
+                    visible = existing if name == "existing draft" else None
+                    responses = self.responses(draft, visible)
+                    responses["repos/owner/repo/releases/42"] = draft
+                    tag_match = {"databaseId": 42} if existing else None
                     # GitHub's by-tag endpoint only exposes published releases.
                     responses["repos/owner/repo/releases/tags/v0.6.0"] = subprocess.CalledProcessError(
                         1, ["gh", "api"], stderr="gh: Not Found (HTTP 404)")
 
                     def run(*args, **kwargs):
+                        nonlocal tag_match
+                        if args[:3] == ("gh", "api", "graphql"):
+                            return json.dumps({"data": {"repository": {"release": tag_match}}})
                         commands.append(args[:3])
                         if args[:3] == ("gh", "release", "create"):
-                            responses["repos/owner/repo/releases?per_page=100"] = [[draft]]
+                            tag_match = {"databaseId": 42}
                         if args[:3] == ("gh", "release", "download"):
                             output = Path(args[args.index("--dir") + 1])
                             for path in directory.iterdir():
