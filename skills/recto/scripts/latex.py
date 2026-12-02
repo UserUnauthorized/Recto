@@ -97,8 +97,8 @@ def check_svg(path):
         raise ValueError('Use a self-contained SVG: embed referenced images/styles before export')
 
 
-def font_command(command, family, destination, scale=1):
-    options = [f'Scale={scale}']
+def font_command(command, family, destination):
+    options = ['Scale=1']
     if family in BUNDLED:
         folder, regular, bold = BUNDLED[family]
         source = FONT_DIR / folder
@@ -183,7 +183,7 @@ def export_latex(payload, common, run, style, fonts, out, formats, env):
                               (r'\newCJKfontfamily\rectohei', 'hei'), (r'\newCJKfontfamily\rectokai', 'kai'),
                               (r'\newCJKfontfamily\rectotitlefont', 'title'), (r'\newfontfamily\rectofolio', 'folio')]:
             commands.append(font_command(command, fonts[role], texdir))
-        commands.append(font_command(r'\setmathfont', fonts['math'], texdir, 1.21 if style == 'reference' else 1))
+        commands.append(font_command(r'\setmathfont', fonts['math'], texdir))
         if style == 'gbt9704' and fonts['title'] == 'FandolSong':
             commands.append(r'\appto\rectotitlefont{\bfseries}' + '\n')
         header = stage / 'header.tex'

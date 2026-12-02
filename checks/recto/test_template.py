@@ -22,7 +22,10 @@ class TemplateTests(unittest.TestCase):
         self.assertTrue(opening and closing, "The Markdown resource must contain the complete TeX template")
         preamble, begin, _ = template.partition(r"\begin{document}")
         self.assertIn(r"\end{document}", template)
-        manuscript = preamble + begin + "\n" + r"系统字体 $\int_0^1 x\,dx=1/2$。\end{document}"
+        manuscript = preamble + begin + "\n" + (
+            r"\maketitle 系统字体 $\int_0^1 x\,dx=1/2$。"
+            r"\newpage 第二页正文。\end{document}"
+        )
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             (work / "main.tex").write_text(manuscript, encoding="utf-8")
@@ -34,8 +37,10 @@ class TemplateTests(unittest.TestCase):
             self.assertEqual(compile_pdf.returncode, 0, compile_pdf.stdout[-2500:])
             self.assertNotIn("Missing character:", (work / "main.log").read_text())
             self.assertNotIn(str(ROOT / "skills"), (work / "main.fls").read_text())
-            text = subprocess.check_output(["pdftotext", "main.pdf", "-"], cwd=work, text=True)
+            text = subprocess.check_output(["pdftotext", "-layout", "main.pdf", "-"], cwd=work, text=True)
             self.assertIn("系统字体", "".join(text.split()))
+            pages = [page.strip() for page in text.split("\f") if page.strip()]
+            self.assertEqual([page.splitlines()[-1].strip() for page in pages], ["1", "2"])
 
     def test_user_templates_cannot_override_official_styles(self):
         overrides = '\\geometry{left=50mm,right=50mm}\n\\setmathfont{Latin Modern Math}\n'

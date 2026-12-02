@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MATH_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
 NS = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'm': MATH_NS}
 STYLES = {
-    'reference': dict(size=12, title_size=16.5, line=18, margins=(12,12,9.7896,9.7896)),
+    'reference': dict(size=12, title_size=22, line=18, margins=(20,20,18,18)),
     'gbt9704': dict(size=16, title_size=22, line=29.609, margins=(37,35,28,26)),
 }
 
@@ -109,7 +109,10 @@ def configure_section(section, profile, landscape=False):
     for key, value in [('top',top),('bottom',bottom),('left',left),('right',right)]:
         setattr(section, key+'_margin', Mm(value))
     section.header_distance = Mm(0)
-    section.footer_distance = Mm(21 if profile == 'gbt9704' and not landscape else 6)
+    if profile == 'reference':
+        section.footer_distance = Mm(10)
+    else:
+        section.footer_distance = Mm(21 if not landscape else 6)
     pg = section._sectPr.find(qn('w:pgSz'))
     if landscape: pg.set(qn('w:orient'), 'landscape')
     else: pg.attrib.pop(qn('w:orient'),None)
@@ -125,32 +128,34 @@ def make_reference(path, profile):
         s = doc.styles[name]
         font_style(s, cfg['body'], cfg['latin'], cfg['size'])
         p = s.paragraph_format
-        p.space_before = Pt(0); p.space_after = Pt(9 if course else 0)
+        p.space_before = Pt(0); p.space_after = Pt(8 if course else 0)
         p.line_spacing = Pt(cfg['line']); p.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
         p.first_line_indent = Pt(0 if course else 31.57)
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT if course else WD_ALIGN_PARAGRAPH.JUSTIFY
         p.widow_control = True
         p.keep_with_next = False
-    for name in ('Title', 'Appendix Title'):
+    for name in (('Title',) if course else ('Title', 'Appendix Title')):
         s = doc.styles[name]
-        font_style(s,cfg['title'],cfg['latin'],cfg['title_size'],course or cfg['title_bold'])
+        font_style(s,cfg['title'],cfg['latin'],cfg['title_size'],False if course else cfg['title_bold'])
         p=s.paragraph_format; p.first_line_indent=Pt(0)
-        p.alignment=WD_ALIGN_PARAGRAPH.LEFT if course else WD_ALIGN_PARAGRAPH.CENTER
-        p.space_after=Pt(16 if course else cfg['line']); p.keep_with_next=True
-    s=doc.styles['Subtitle']; font_style(s,cfg['body'],cfg['latin'],13.5,True)
-    s.paragraph_format.first_line_indent=Pt(0); s.paragraph_format.keep_with_next=True
+        p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+        p.space_after=Pt(0 if course else cfg['line']); p.keep_with_next=True
+    s=doc.styles['Subtitle']; font_style(s,cfg['body'],cfg['latin'],14 if course else 13.5,not course)
+    p=s.paragraph_format; p.first_line_indent=Pt(0); p.keep_with_next=True
+    p.alignment=WD_ALIGN_PARAGRAPH.CENTER if course else WD_ALIGN_PARAGRAPH.JUSTIFY
+    p.space_after=Pt(8 if course else 0)
     if course:
-        borders=elem('w:pBdr'); borders.append(elem('w:bottom',w_val='single',w_sz=4,w_space=10,w_color='000000'))
-        s.element.get_or_add_pPr().append(borders)
+        numbering=s.element.get_or_add_pPr().find(qn('w:numPr'))
+        if numbering is not None: s.element.get_or_add_pPr().remove(numbering)
     for level in range(1,5):
         s=doc.styles[f'Heading {level}']
         east=cfg['body'] if course or level>2 else (cfg['hei'] if level==1 else cfg['kai'])
-        font_style(s,east,cfg['latin'],13.5 if course else 16,course)
+        size=(16.5 if level==1 else 13.5 if level==2 else 12) if course else 16
+        font_style(s,east,cfg['latin'],size,course)
         p=s.paragraph_format; p.keep_with_next=True
-        p.space_before=Pt(20 if course else 0); p.space_after=Pt(10 if course else 0)
-        if course and level==1:
-            borders=elem('w:pBdr'); borders.append(elem('w:top',w_val='single',w_sz=4,w_space=12,w_color='000000'))
-            s.element.get_or_add_pPr().append(borders)
+        p.space_before=Pt((15,12,8,8)[level-1] if course else 0)
+        p.space_after=Pt((8,5,4,4)[level-1] if course else 0)
+        p.alignment=WD_ALIGN_PARAGRAPH.LEFT if course else WD_ALIGN_PARAGRAPH.JUSTIFY
     for name in ['Caption','Image Caption','Table Caption','Footnote Text']:
         s=doc.styles[name]; size=9 if name=='Footnote Text' else 10.5 if course else 16
         font_style(s,cfg['body'],cfg['latin'],size)
@@ -281,7 +286,9 @@ def polish_docx(path, profile, expected_math, orientation):
         else: typ.set(qn('w:val'),'nextPage')
     for p in doc.paragraphs:
         if p._p.xpath('.//m:oMathPara'):
-            pf=p.paragraph_format; pf.first_line_indent=Pt(0); pf.space_before=Pt(14); pf.space_after=Pt(14)
+            display_spacing = Pt(8 if profile == 'reference' else 14)
+            pf=p.paragraph_format; pf.first_line_indent=Pt(0)
+            pf.space_before=display_spacing; pf.space_after=display_spacing
             pf.alignment=WD_ALIGN_PARAGRAPH.CENTER
             previous=p._p.getprevious()
             if previous is not None and previous.tag==qn('w:p'):

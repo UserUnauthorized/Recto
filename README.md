@@ -25,7 +25,7 @@
     <td><a href="docs/recto/previews/gbt9704.png"><img src="docs/recto/previews/gbt9704.png" width="420" alt="国标正文首页：小标宋标题、仿宋正文、四级标题层次和外侧页码"></a></td>
   </tr>
   <tr>
-    <td>A4，12pt 宋体与 Times，中英文和数学混排，上下 12mm，底部居中页码。</td>
+    <td>A4，12 pt 宋体与 Times，上下各 20 mm、左右各 18 mm。每页页尾居中印页码，首页从 1 起。</td>
     <td>A4，三号仿宋，二号小标宋标题，国标正文边距和单双页页码；不含红头和署名。</td>
   </tr>
 </table>
