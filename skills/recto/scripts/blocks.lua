@@ -75,6 +75,21 @@ local function gbt_table(el, landscape)
   return pandoc.RawBlock('latex', table.concat(out, '\n'))
 end
 function Div(el)
+  if has(el, 'statement') then
+    local body = el.content
+    local heading = body:remove(1).content[1].content
+    if FORMAT == 'docx' then
+      return {
+        pandoc.Div({pandoc.Para(heading)}, {['custom-style']='Statement Heading'}),
+        pandoc.Div(body, {['custom-style']='Statement Body'})
+      }
+    elseif FORMAT == 'latex' then
+      body:insert(1, pandoc.RawBlock('latex', '\\begin{rectostatement}{' ..
+        latex({pandoc.Plain(heading)}) .. '}'))
+      body:insert(pandoc.RawBlock('latex', '\\end{rectostatement}'))
+      return body
+    end
+  end
   if FORMAT ~= 'docx' then return nil end
   if has(el, 'pagebreak') then return pandoc.Para({pandoc.Str('RECTO_PAGEBREAK')}) end
   if has(el, 'appendix') then

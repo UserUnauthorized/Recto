@@ -24,6 +24,8 @@ class TemplateTests(unittest.TestCase):
         self.assertIn(r"\end{document}", template)
         manuscript = preamble + begin + "\n" + (
             r"\maketitle 系统字体 $\int_0^1 x\,dx=1/2$。"
+            r"\begin{rectostatement}{定理一}\[A=\begin{pmatrix}1&0\\0&1\end{pmatrix}\]"
+            r"\end{rectostatement}证明在框外。"
             r"\newpage 第二页正文。\end{document}"
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -39,6 +41,8 @@ class TemplateTests(unittest.TestCase):
             self.assertNotIn(str(ROOT / "skills"), (work / "main.fls").read_text())
             text = subprocess.check_output(["pdftotext", "-layout", "main.pdf", "-"], cwd=work, text=True)
             self.assertIn("系统字体", "".join(text.split()))
+            self.assertIn("定理一", "".join(text.split()))
+            self.assertIn("证明在框外", "".join(text.split()))
             pages = [page.strip() for page in text.split("\f") if page.strip()]
             self.assertEqual([page.splitlines()[-1].strip() for page in pages], ["1", "2"])
 

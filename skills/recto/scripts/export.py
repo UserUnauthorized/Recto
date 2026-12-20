@@ -118,6 +118,23 @@ def configure_section(section, profile, landscape=False):
     else: pg.attrib.pop(qn('w:orient'),None)
 
 
+def statement_styles(doc, cfg):
+    # Matching paragraph borders form one box around the heading and its text.
+    for name, heading in [('Statement Heading', True), ('Statement Body', False)]:
+        style = doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+        style.base_style = doc.styles['Normal']
+        font_style(style, cfg['body'], cfg['latin'], 14.5 if heading else 12, heading)
+        border = elem('w:pBdr')
+        for side in ('top', 'left', 'bottom', 'right'):
+            border.append(elem('w:' + side, w_val='single', w_sz=4, w_space=8, w_color='555555'))
+        style.element.get_or_add_pPr().append(border)
+        spacing = style.paragraph_format
+        spacing.left_indent = spacing.right_indent = Pt(9)
+        spacing.space_before = Pt(12 if heading else 0)
+        spacing.space_after = Pt(5 if heading else 8)
+        spacing.keep_with_next = heading
+
+
 def make_reference(path, profile):
     path.write_bytes(run(['pandoc','--print-default-data-file=reference.docx']))
     doc = Document(path); cfg = STYLES[profile]; course = profile == 'reference'
@@ -145,6 +162,7 @@ def make_reference(path, profile):
     p.alignment=WD_ALIGN_PARAGRAPH.CENTER if course else WD_ALIGN_PARAGRAPH.JUSTIFY
     p.space_after=Pt(8 if course else 0)
     if course:
+        statement_styles(doc, cfg)
         numbering=s.element.get_or_add_pPr().find(qn('w:numPr'))
         if numbering is not None: s.element.get_or_add_pPr().remove(numbering)
     for level in range(1,5):
@@ -285,6 +303,14 @@ def polish_docx(path, profile, expected_math, orientation):
         if typ is None: section._sectPr.insert(0,elem('w:type',w_val='nextPage'))
         else: typ.set(qn('w:val'),'nextPage')
     for p in doc.paragraphs:
+        if p._p.style == 'StatementHeading':
+            previous = p._p.getprevious()
+            if previous is not None and previous.tag == qn('w:p') and previous.style == 'StatementBody':
+                # Without an unbordered gap, Word joins consecutive statements into one frame.
+                gap = p.insert_paragraph_before().paragraph_format
+                gap.line_spacing = Pt(4)
+                gap.space_before = gap.space_after = Pt(0)
+                gap.keep_with_next = True
         if p._p.xpath('.//m:oMathPara'):
             display_spacing = Pt(8 if profile == 'reference' else 14)
             pf=p.paragraph_format; pf.first_line_indent=Pt(0)
@@ -457,8 +483,21 @@ def main():
             math_count+=1
         if node.get('t')=='RawBlock' or node.get('t')=='RawInline':
             raise ValueError('Raw markup is not portable. Use semantic Markdown and the documented Divs.')
-        if node.get('t')=='Div' and not set(node['c'][0][1]) & {'appendix','pagebreak'}:
-            raise ValueError('Unsupported Div: use appendix or pagebreak')
+        if node.get('t')=='Div':
+            (_, classes, _), blocks = node['c']
+            if 'statement' in classes:
+                if args.style != 'reference' or classes != ['statement']:
+                    raise ValueError('Use statement alone in reference style')
+                if not any(node is block for block in ast['blocks']):
+                    raise ValueError('A statement must be a top-level block')
+                # Framed material cannot carry footnotes or floats across pages.
+                if any(n.get('t') in ('Note', 'Image') for n in walk(blocks)):
+                    raise ValueError('Move notes and figures outside the statement')
+                if (len(blocks) < 2 or any(b['t'] != 'Para' for b in blocks)
+                        or len(blocks[0]['c']) != 1 or blocks[0]['c'][0]['t'] != 'Strong'):
+                    raise ValueError('A statement needs a separate bold heading followed by text or math paragraphs')
+            elif not set(classes) & {'appendix','pagebreak'}:
+                raise ValueError('Unsupported Div: use statement, appendix or pagebreak')
         if node.get('t')=='Div' and 'appendix' in node['c'][0][1]:
             if args.style!='gbt9704': raise ValueError('Appendix Divs require gbt9704 style')
             orientations.append('landscape' if 'landscape' in node['c'][0][1] else 'portrait')

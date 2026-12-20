@@ -220,6 +220,80 @@ $$\begin{pmatrix}1&0\\0&1\end{pmatrix},\quad\lim_{x\to0}\frac{\sin x}{x}=1$$
             self.assertIn(r'\rectoappendix{复习}{练习 \& 50\%}', tex)
             self.assertNotIn('\ufffd', tex)
 
+    def test_numbered_statements_keep_math_and_proofs_separate(self):
+        content = r"""---
+title: "**正定矩阵**"
+---
+
+::: statement
+**定义一　正定性**
+
+对任意非零向量 $x$ 有 $x^\top A x>0$。
+:::
+
+**例 1**　用定义判断。
+
+::: statement
+**定理一　对角元**
+
+正定矩阵的对角元均为正。
+:::
+
+::: statement
+**定理二　判据**
+
+设 $A$ 为实对称矩阵。
+
+$$A=\begin{pmatrix}a&b\\b&c\end{pmatrix}.$$
+:::
+
+**证**　取标准基向量。
+"""
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'source.md'
+            source.write_text(content)
+            out = source.parent / 'result'
+            command = [sys.executable, str(EXPORT), str(source), '--style', 'reference',
+                       '--formats', 'tex,pdf,docx', '--bundled-fonts', '--output', str(out)]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=240)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            tex = (out / 'latex/document.tex').read_text()
+            self.assertIn(r'\rectotitle{\textbf{正定矩阵}}', tex)
+            self.assertEqual(tex.count(r'\begin{rectostatement}'), 3)
+            self.assertIn(r'\begin{rectostatement}{定理二　判据}', tex)
+            self.assertLess(tex.rindex(r'\end{rectostatement}'), tex.index(r'\textbf{证}'))
+            self.assertIn(r'\[A=\begin{pmatrix}', tex.replace('\n', ''))
+            doc = Document(out / 'document.docx')
+            headings = [p for p in doc.paragraphs if p.style.name == 'Statement Heading']
+            self.assertEqual([p.text for p in headings], ['定义一　正定性', '定理一　对角元', '定理二　判据'])
+            gap = headings[2]._p.getprevious()
+            self.assertEqual(gap.tag, headings[2]._p.tag)
+            self.assertNotEqual(gap.style, doc.styles['Statement Body'].style_id)
+            self.assertEqual(gap.getprevious().style, doc.styles['Statement Body'].style_id)
+            self.assertFalse(gap.xpath('.//w:t | .//w:pBdr'))
+            self.assertTrue(headings[0].style.paragraph_format.keep_with_next)
+            self.assertEqual(headings[0].style.font.size.pt, 14.5)
+            for style in ('Statement Heading', 'Statement Body'):
+                self.assertEqual(len(doc.styles[style].element.xpath('./w:pPr/w:pBdr/*')), 4)
+            self.assertTrue(doc.paragraphs[-2]._p.xpath('.//m:oMathPara//m:m'))
+            self.assertEqual(doc.paragraphs[-2].style.name, 'Statement Body')
+            self.assertNotIn('Statement', doc.paragraphs[-1].style.name)
+            self.assertEqual((out / 'content.md').read_text().count('::: statement'), 3)
+
+    def test_invalid_statements_fail_before_conversion(self):
+        for style, text in [('gbt9704', '**定义一**\n\n正文。'),
+                            ('reference', '**标题与正文混排** 不合规。'),
+                            ('reference', '**定义一**\n\n正文。[^1]\n\n[^1]: 注。')]:
+            with self.subTest(style=style, text=text), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / 'source.md'
+                source.write_text('::: statement\n' + text + '\n:::\n')
+                result = subprocess.run(
+                    [sys.executable, str(EXPORT), str(source), '--style', style,
+                     '--formats', 'tex', '--output', str(source.parent / 'out')],
+                    capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('statement', result.stderr)
+
     def test_word_export_preserves_math_font_symbols_and_alignment(self):
         with tempfile.TemporaryDirectory() as temporary:
             temporary = Path(temporary)
