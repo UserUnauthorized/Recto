@@ -23,6 +23,15 @@
 \captionsetup{font=rectocaption,skip=5bp}
 \AtBeginEnvironment{longtable}{\fontsize{10.5bp}{15.75bp}\selectfont}
 \renewcommand{\footnotesize}{\fontsize{9bp}{12bp}\selectfont}
+\usepackage{framed}
+\newenvironment{rectostatement}[1]{%
+  \par\Needspace{5\baselineskip}%
+  \setlength{\FrameRule}{0.5bp}\setlength{\FrameSep}{9bp}%
+  \setlength{\OuterFrameSep}{10bp}%
+  \begin{framed}\raggedright
+  \setlength{\parskip}{5bp}\setlength{\parindent}{0pt}%
+  {\bfseries\fontsize{14.5bp}{20bp}\selectfont #1\par}\nobreak
+}{\end{framed}}
 \newcommand{\rectotitle}[2]{%
   {\centering\setlength{\parskip}{0pt}%
    {\normalfont\fontsize{22bp}{28bp}\selectfont #1\par}%

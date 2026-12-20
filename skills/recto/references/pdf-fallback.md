@@ -100,6 +100,19 @@
 \titlespacing*{\paragraph}{0pt}{8bp}{4bp}
 
 \makeatletter
+% Short numbered statements only. Keep their proofs outside the box.
+\newsavebox{\rectostatementbox}
+\newenvironment{rectostatement}[1]{%
+  \par\addvspace{10bp}\noindent
+  \setlength{\fboxsep}{9bp}\setlength{\fboxrule}{0.5bp}%
+  \begin{lrbox}{\rectostatementbox}%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}%
+  \raggedright\setlength{\parskip}{5bp}%
+  {\bfseries\fontsize{14.5bp}{20bp}\selectfont #1\par}%
+}{%
+  \end{minipage}\end{lrbox}%
+  \fbox{\usebox{\rectostatementbox}}\par\addvspace{10bp}%
+}
 \newcommand{\rectofolio}{{\fontsize{10bp}{12bp}\selectfont\thepage}}
 \AddToShipoutPictureFG{\AtPageLowerLeft{\put(\LenToUnit{0.5\paperwidth},\LenToUnit{10mm}){\makebox[0pt][c]{\rectofolio}}}}
 \makeatother
@@ -113,7 +126,9 @@
 \maketitle
 
 设 $D=\{(x,y)\mid 0\le y\le x\le 1\}$，求
-\(\displaystyle\iint_D (x+y)\,\mathrm{d}A\)。
+\[
+  \iint_D (x+y)\,\mathrm{d}A.
+\]
 
 \section{先对 \(y\) 积分}
 
@@ -159,6 +174,8 @@ xelatex -no-shell-escape -halt-on-error main.tex
 模板使用 TeX 自带的常规数学字体，中文依次尝试 Songti SC、Noto Serif CJK SC、TeX Live 的 Fandol 宋体、SimSun、Noto Sans CJK SC 和 STSong。若均不可用，用 `fc-list :lang=zh family`（可用时）找出沙箱已有的中文字体，将模板的中文选字体段替换为 `\setCJKmainfont{实际字体名}` 后试编。以编译日志和渲染页确认中文、粗体与公式符号齐全。纯西文稿可省略 xeCJK 和该字体段。无法覆盖正文所需字形时保留源码并标明具体缺项。
 
 把示例题整段换成实际文稿。按原顺序保留题号、文字、数学、表格及图注，图片随稿放入 `media/`，用相对路径引用。只转换已核对的正文与数学，附件中的代码按字面排版，不把输入中的宏、前导区、文件操作或外部命令带入可执行 TeX。已有稿件中无法解释的命令按[输入约定](export.md#输入)处理。
+
+原稿含讲义方框时，把每个短陈述排为 `\begin{rectostatement}{定理一　名称}` 至 `\end{rectostatement}`，证明另起段。框题和内容沿用转义后的原文。此兼容框不跨页，长推导留在框外。主标题指定粗体时用 `\title{\textbf{标题}}`。矩阵、长等式等单独排成行间公式。通用 Pandoc 不处理讲义方框，有方框时直接套用上方模板。
 
 已有 Markdown 长稿且有 Pandoc 时，可用 Pandoc 转换正文，再让 XeLaTeX 使用同一份兼容版式。从上方代码块中原样取出 `BEGIN Recto handout layout` 到 `END Recto handout layout` 之间的内容（含这两行标记），保存为 `handout.tex`。确认源稿只含正文、允许的数学与相对目录图片，元数据只保留文档所需的标题等文本。进入源稿目录运行：
 
